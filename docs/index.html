@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rustoff : libérez la RAM et la VRAM oubliées</title>
+<meta name="description" content="Rustoff repère les applications Windows oubliées qui gardent de la RAM et de la VRAM, puis les allège ou les ferme. Gratuit et libre.">
+<meta property="og:title" content="Rustoff">
+<meta property="og:description" content="Vos applis oubliées gardent de la RAM et de la VRAM. Décapez.">
+<meta property="og:image" content="https://mathisadv-cpu.github.io/rustoff/avant.png">
+<link rel="icon" href="icone.png">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#e3e8e8, #14191b);
+  --ink: light-dark(#182024, #e7ecec);
+  --muted: light-dark(#4c5b61, #9aa8ac);
+  --line: light-dark(#bcc6c7, #313c40);
+  --rust: light-dark(#ad3c10, #ee7440);
+  --on-ink: light-dark(#f2f5f4, #14191b);
+  --pad: clamp(1.25rem, 5vw, 5rem);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 1.0625rem/1.6 Bahnschrift, "DIN Alternate", "Roboto Condensed", "Segoe UI", sans-serif;
+}
+a { color: inherit; text-underline-offset: .2em; }
+:focus-visible { outline: 3px solid var(--rust); outline-offset: 3px; }
+header, main > section, footer { padding-inline: var(--pad); max-width: 90rem; margin-inline: auto; }
+header { display: flex; justify-content: space-between; align-items: baseline; padding-block: 1.25rem; }
+header strong { font-size: 1.5rem; }
+h1 { font-size: clamp(2.5rem, 7vw, 6rem); line-height: 1.1; font-weight: 700; margin: 0; max-width: 14ch; text-wrap: balance; letter-spacing: -.01em; }
+h2 { font-size: clamp(1.6rem, 3vw, 2.4rem); line-height: 1.15; margin: 0 0 1.5rem; text-wrap: balance; }
+p { margin: 0; max-width: 62ch; }
+
+.hero { padding-block: clamp(1.5rem, 5vh, 4rem) 2rem; display: grid; grid-template-columns: 1fr auto; gap: 2rem 3rem; align-items: end; }
+.hero div p { color: var(--muted); max-width: 34ch; margin-bottom: 1.25rem; }
+.get { display: inline-block; background: var(--ink); color: var(--on-ink); text-decoration: none; font-size: 1.2rem; font-weight: 600; padding: .85rem 1.6rem; border-radius: 4px; }
+.get:hover { background: var(--rust); }
+.get + small { display: block; color: var(--muted); margin-top: .6rem; }
+
+.plate { position: relative; height: clamp(220px, 42vh, 440px); overflow: hidden; background: #ccd5d5; }
+.plate canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: pan-y; }
+.plate p { position: absolute; inset: auto auto 1rem var(--pad); background: #182024; color: #f2f5f4; padding: .3rem .8rem; border-radius: 4px; pointer-events: none; }
+
+section { padding-block: clamp(3rem, 9vh, 6rem); }
+figure { margin: 0; }
+figure img { display: block; width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--line); }
+figcaption { color: var(--muted); font-size: .95rem; margin-top: .6rem; }
+.shots { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; }
+
+dl { margin: 0; border-top: 1px solid var(--line); }
+dl div { display: grid; grid-template-columns: minmax(8rem, 1fr) 3fr; gap: 1.5rem; padding-block: 1.25rem; border-bottom: 1px solid var(--line); }
+dt { font-size: 1.4rem; font-weight: 600; line-height: 1.3; }
+dd { margin: 0; max-width: 62ch; }
+
+.limits { display: grid; grid-template-columns: 1fr 1fr; gap: 3rem; }
+ul { margin: 0; padding: 0; list-style: none; }
+li { padding-block: .8rem; border-top: 1px solid var(--line); max-width: 60ch; }
+footer { padding-block: 2rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: .5rem 2rem; border-top: 1px solid var(--line); }
+@media (max-width: 760px) {
+  .hero, .shots, .limits { grid-template-columns: 1fr; }
+  dl div { grid-template-columns: 1fr; gap: .25rem; }
+}
+</style>
+</head>
+<body>
+<header>
+  <strong>Rustoff</strong>
+  <a href="https://github.com/mathisadv-cpu/rustoff">Code source</a>
+</header>
+<main>
+  <section class="hero">
+    <h1>Vos applis oubliées rouillent la mémoire.</h1>
+    <div>
+      <p>Rustoff reprend la RAM et la VRAM qu'elles gardent, pour les laisser à votre jeu.</p>
+      <a class="get" href="https://github.com/mathisadv-cpu/rustoff/releases/latest/download/Rustoff-setup.exe">Télécharger pour Windows</a>
+      <small>Gratuit, 7 Mo, Windows 10 et 11</small>
+    </div>
+  </section>
+
+  <div class="plate" id="plate"><canvas aria-hidden="true"></canvas><p>Frottez la tôle</p></div>
+
+  <section class="shots">
+    <figure>
+      <img src="avant.png" width="980" height="731" alt="Rustoff avant nettoyage : 4,2 Go de RAM et 2,5 Go de VRAM apparaissent en rouille sur les jauges.">
+      <figcaption>Avant : la rouille montre ce qui est à reprendre.</figcaption>
+    </figure>
+    <figure>
+      <img src="apres.png" width="980" height="731" alt="Rustoff après nettoyage : les jauges n'ont plus de rouille, deux applications ont été fermées.">
+      <figcaption>Après : le gain affiché est mesuré. Données d'exemple.</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <h2>Vous décidez pour chaque application</h2>
+    <dl>
+      <div><dt>Garder</dt><dd>Rustoff n'y touche pas.</dd></div>
+      <div><dt>Alléger</dt><dd>Elle reste ouverte et rend la RAM qu'elle n'utilise pas. C'est le réglage de départ.</dd></div>
+      <div><dt>Fermer</dt><dd>Elle est fermée et rend toute sa RAM et sa VRAM. Si elle demande d'enregistrer, elle reste ouverte.</dd></div>
+    </dl>
+    <p style="margin-top:1.5rem">Vos choix sont retenus. Rustoff peut ensuite nettoyer tout seul quand un jeu passe en plein écran.</p>
+  </section>
+
+  <section class="limits">
+    <div>
+      <h2>Ce qu'il ne fait jamais</h2>
+      <ul>
+        <li>Fermer une application que vous n'avez pas choisie.</li>
+        <li>Toucher au jeu en cours ou aux composants de Windows.</li>
+        <li>Se connecter à Internet.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Ce qu'il faut savoir</h2>
+      <ul>
+        <li>Windows ne permet pas de vider la VRAM d'une autre application : il faut la fermer.</li>
+        <li>Une application allégée reprend de la RAM quand vous y revenez.</li>
+        <li>L'installateur n'est pas signé. Si SmartScreen s'affiche, choisissez « Informations complémentaires », puis « Exécuter quand même ».</li>
+      </ul>
+    </div>
+  </section>
+</main>
+<footer>
+  <span>Logiciel libre, licence MIT</span>
+  <a href="https://github.com/mathisadv-cpu/rustoff/issues">Signaler un problème</a>
+  <a href="https://slint.dev">Interface réalisée avec Slint</a>
+</footer>
+<script>
+// La même rouille que dans l'application (src/plate.rs), à frotter.
+const box = document.getElementById('plate'), canvas = box.querySelector('canvas'), ctx = canvas.getContext('2d');
+const hash = (x, y) => { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) & 65535) / 65535; };
+const noise = (x, y) => { const a = Math.floor(x), b = Math.floor(y), s = t => t * t * (3 - 2 * t), u = s(x - a), v = s(y - b);
+  return (hash(a, b) * (1 - u) + hash(a + 1, b) * u) * (1 - v) + (hash(a, b + 1) * (1 - u) + hash(a + 1, b + 1) * u) * v; };
+const fbm = (x, y) => noise(x, y) * .5 + noise(x * 2.1 + 17, y * 2.1) * .3 + noise(x * 4.7, y * 4.7 + 31) * .2;
+let width = 0;
+
+function stroke(x0, y0, x1, y1, size) {
+  ctx.globalCompositeOperation = 'destination-out';
+  const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
+  for (let i = 0; i < 46; i++) {
+    const o = (hash(i, 7) - .5) * size, j = (hash(i, 3) - .5) * 14;
+    ctx.lineWidth = 1 + hash(i, 5) * size / 14;
+    ctx.beginPath();
+    ctx.moveTo(x0 + nx * o - dx / len * (4 + j), y0 + ny * o - dy / len * (4 + j));
+    ctx.lineTo(x1 + nx * o + dx / len * j, y1 + ny * o + dy / len * j);
+    ctx.stroke();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+function paint() {
+  const w = box.clientWidth, h = box.clientHeight;
+  if (w === width) return;
+  width = w; canvas.width = w; canvas.height = h;
+  const steel = document.createElement('canvas'); steel.width = w; steel.height = h;
+  const rust = ctx.createImageData(w, h), bare = ctx.createImageData(w, h);
+  for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) {
+    const b = fbm(x / 34, y / 34), k = .5 + b * .8 + (hash(x, y) - .5) * .16 + (fbm(x / 7, y / 7) - .5) * .3;
+    rust.data.set([188 * k, 74 * k + Math.max(0, b - .6) * 130, 24 * k, 255], i);
+    const s = .94 + noise(x / 90, y * 1.3) * .08 + hash(x / 7 | 0, y) * .03;
+    bare.data.set([205 * s, 214 * s, 214 * s, 255], i);
+  }
+  steel.getContext('2d').putImageData(bare, 0, 0);
+  box.style.background = `url(${steel.toDataURL()})`;
+  ctx.putImageData(rust, 0, 0);
+  // Un premier coup de brosse montre ce qu'il y a dessous.
+  stroke(w * .52 - 280, h + 340, w * .8 + 280, -340, Math.min(w * .22, 230));
+}
+
+let last = null;
+canvas.addEventListener('pointermove', e => {
+  const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  if (last && Math.hypot(x - last[0], y - last[1]) > 2) stroke(last[0], last[1], x, y, 90);
+  last = [x, y];
+});
+canvas.addEventListener('pointerleave', () => last = null);
+new ResizeObserver(paint).observe(box);
+</script>
+</body>
+</html>

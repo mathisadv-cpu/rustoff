@@ -1,0 +1,466 @@
+import { ListView, ScrollView, AboutSlint } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+export { Theme }
+
+export struct AppRow {
+    key: string,
+    name: string,
+    status: string,
+    ram: string,
+    vram: string,
+    leftover: bool,
+    can-close: bool,
+    // 0 garder, 1 alléger, 2 fermer
+    rule: int,
+}
+
+export struct Gauge {
+    title: string,
+    value: string,
+    total: string,
+    rust: string,
+    detail: string,
+    has-rust: bool,
+}
+
+component Button {
+    in property <string> text;
+    in property <bool> strong;
+    in property <bool> enabled: true;
+    in property <length> font-size: Theme.text;
+    callback clicked;
+    min-height: 34px;
+    horizontal-stretch: 0;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-enabled: enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    forward-focus: focus;
+    Rectangle {
+        border-radius: Theme.radius;
+        background: root.strong
+            ? (touch.has-hover && root.enabled ? Theme.muted : Theme.ink)
+            : (touch.has-hover ? Theme.hover : transparent);
+        opacity: root.enabled ? 1 : 0.55;
+        border-width: focus.has-focus ? 2px : (root.strong ? 0px : 1px);
+        border-color: focus.has-focus ? Theme.rust : Theme.line;
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            Text {
+                text: root.text;
+                font-size: root.font-size;
+                font-weight: root.strong ? 600 : 400;
+                color: root.strong ? Theme.on-ink : Theme.ink;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+    focus := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == Key.Space) { root.clicked(); return accept; }
+            reject
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component Tab {
+    in property <string> text;
+    in property <bool> active;
+    callback clicked;
+    accessible-role: tab;
+    accessible-label: text;
+    accessible-item-selected: active;
+    accessible-action-default => { root.clicked(); }
+    horizontal-stretch: 0;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        Text {
+            text: root.text;
+            font-size: 15px;
+            color: root.active || touch.has-hover || focus.has-focus ? Theme.ink : Theme.muted;
+            vertical-alignment: center;
+        }
+    }
+    Rectangle {
+        x: 12px;
+        width: parent.width - 24px;
+        y: parent.height - 2px;
+        height: 2px;
+        background: root.active ? Theme.ink : (focus.has-focus ? Theme.rust : transparent);
+    }
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == Key.Space) { root.clicked(); return accept; }
+            reject
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Plate {
+    in property <Gauge> gauge;
+    in property <image> picture;
+    out property <length> picture-width: img.width;
+    out property <length> picture-height: img.height;
+    VerticalLayout {
+        spacing: 8px;
+        HorizontalLayout {
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Text { text: root.gauge.value; font-size: 38px; font-weight: 600; color: Theme.ink; }
+                VerticalLayout {
+                    alignment: end;
+                    padding-bottom: 7px;
+                    Text { text: root.gauge.total; font-size: Theme.text; color: Theme.muted; }
+                }
+            }
+            VerticalLayout {
+                alignment: end;
+                horizontal-stretch: 0;
+                padding-bottom: 6px;
+                Text { text: root.gauge.title; font-size: 18px; font-weight: 600; color: Theme.ink; horizontal-alignment: right; }
+            }
+        }
+        img := Image {
+            source: root.picture;
+            height: 84px;
+            image-fit: fill;
+            accessible-role: image;
+            accessible-label: root.gauge.title + " : " + root.gauge.value + " " + root.gauge.total;
+        }
+        HorizontalLayout {
+            spacing: 14px;
+            alignment: start;
+            if root.gauge.has-rust: Text { text: root.gauge.rust; font-size: Theme.small; font-weight: 600; color: Theme.rust; }
+            Text { text: root.gauge.detail; font-size: Theme.small; color: Theme.muted; }
+        }
+    }
+}
+
+component RuleOption {
+    in property <string> text;
+    in property <bool> active;
+    in property <bool> enabled: true;
+    callback clicked;
+    width: 68px;
+    accessible-role: radio-button;
+    accessible-label: text;
+    accessible-checkable: true;
+    accessible-checked: active;
+    accessible-enabled: enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    Rectangle {
+        border-radius: Theme.radius - 1px;
+        background: root.active ? Theme.ink : (touch.has-hover ? Theme.hover : transparent);
+        border-width: focus.has-focus ? 2px : 0px;
+        border-color: Theme.rust;
+        Text {
+            text: root.text;
+            font-size: Theme.small;
+            color: root.active ? Theme.on-ink : Theme.muted;
+            opacity: root.enabled ? 1 : 0.4;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            width: 100%;
+            height: 100%;
+        }
+    }
+    focus := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == Key.Space) { root.clicked(); return accept; }
+            reject
+        }
+    }
+    touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Row {
+    in property <AppRow> app;
+    callback rule-changed(int);
+    height: 50px;
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.line;
+    }
+    HorizontalLayout {
+        spacing: 12px;
+        padding-right: 16px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text { text: root.app.name; font-size: Theme.text; color: Theme.ink; overflow: elide; }
+            Text {
+                text: root.app.status;
+                font-size: Theme.small;
+                color: root.app.leftover ? Theme.rust : Theme.muted;
+                overflow: elide;
+            }
+        }
+        Text { width: 80px; text: root.app.ram; font-size: Theme.text; color: Theme.ink; horizontal-alignment: right; vertical-alignment: center; }
+        Text { width: 80px; text: root.app.vram; font-size: Theme.text; color: Theme.ink; horizontal-alignment: right; vertical-alignment: center; }
+        VerticalLayout {
+            alignment: center;
+            padding-left: 12px;
+            Rectangle {
+                height: 30px;
+                border-radius: Theme.radius;
+                border-width: 1px;
+                border-color: Theme.line;
+                HorizontalLayout {
+                    padding: 2px;
+                    RuleOption { text: "Garder"; active: root.app.rule == 0; clicked => { root.rule-changed(0); } }
+                    RuleOption { text: "Alléger"; active: root.app.rule == 1; clicked => { root.rule-changed(1); } }
+                    RuleOption { text: "Fermer"; active: root.app.rule == 2; enabled: root.app.can-close; clicked => { root.rule-changed(2); } }
+                }
+            }
+        }
+    }
+}
+
+component Setting {
+    in property <string> title;
+    in property <string> description;
+    in property <bool> checked;
+    callback toggled(bool);
+    accessible-role: switch;
+    accessible-label: title;
+    accessible-description: description;
+    accessible-checkable: true;
+    accessible-checked: checked;
+    accessible-action-default => { root.toggled(!root.checked); }
+    vertical-stretch: 0;
+    HorizontalLayout {
+        padding-top: 14px;
+        padding-bottom: 14px;
+        spacing: 24px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 4px;
+            Text { text: root.title; font-size: 15px; color: Theme.ink; wrap: word-wrap; }
+            Text { text: root.description; font-size: Theme.small; color: Theme.muted; wrap: word-wrap; }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Rectangle {
+                width: 44px;
+                height: 24px;
+                border-radius: Theme.radius;
+                border-width: focus.has-focus ? 2px : 1px;
+                border-color: focus.has-focus ? Theme.rust : (root.checked ? Theme.ink : Theme.muted);
+                background: root.checked ? Theme.ink : transparent;
+                Rectangle {
+                    x: root.checked ? parent.width - self.width - 4px : 4px;
+                    y: 4px;
+                    width: 16px;
+                    height: 16px;
+                    border-radius: 2px;
+                    background: root.checked ? Theme.on-ink : Theme.muted;
+                    animate x { duration: 120ms; easing: ease-out; }
+                }
+            }
+        }
+    }
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == Key.Space) { root.toggled(!root.checked); return accept; }
+            reject
+        }
+    }
+    TouchArea { mouse-cursor: pointer; clicked => { root.toggled(!root.checked); } }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+}
+
+export component MainWindow inherits Window {
+    title: "Rustoff";
+    icon: @image-url("../assets/rustoff.png");
+    preferred-width: 980px;
+    preferred-height: 700px;
+    min-width: 780px;
+    min-height: 520px;
+    background: Theme.background;
+    default-font-family: Theme.font;
+    default-font-size: Theme.text;
+
+    in-out property <int> page: 0;
+    in property <Gauge> ram;
+    in property <Gauge> vram;
+    in property <image> ram-plate;
+    in property <image> vram-plate;
+    in property <[AppRow]> apps;
+    in property <bool> busy;
+    in property <string> message;
+    out property <length> plate-width: ram-view.picture-width;
+    out property <length> plate-height: ram-view.picture-height;
+    // La liste ne se retrie pas pendant qu'on s'apprête à cliquer dedans.
+    out property <bool> list-hovered: list-touch.has-hover;
+
+    in-out property <bool> clean-on-game;
+    in-out property <bool> clean-on-threshold;
+    in-out property <int> threshold;
+    in-out property <bool> purge-cache;
+    in-out property <bool> close-to-tray;
+    in-out property <bool> autostart;
+    in property <bool> elevated;
+    in property <string> version;
+
+    callback clean();
+    callback set-rule(string, int);
+    callback settings-changed();
+    callback autostart-changed(bool);
+    callback elevate();
+
+    VerticalLayout {
+        padding: 24px;
+        padding-top: 16px;
+        spacing: 18px;
+
+        HorizontalLayout {
+            height: 40px;
+            Text { text: "Rustoff"; font-size: 24px; font-weight: 700; color: Theme.ink; vertical-alignment: center; horizontal-stretch: 1; }
+            Tab { text: "Nettoyage"; active: root.page == 0; clicked => { root.page = 0; } }
+            Tab { text: "Réglages"; active: root.page == 1; clicked => { root.page = 1; } }
+        }
+
+        Rectangle {
+        if root.page == 1: ScrollView {
+            width: 100%;
+            height: 100%;
+            VerticalLayout {
+                alignment: start;
+                padding-right: 16px;
+                Setting {
+                    title: "Nettoyer quand un jeu passe en plein écran";
+                    description: "Allège les autres applications. Ne ferme que celles réglées sur Fermer qui n'ont pas de fenêtre ouverte.";
+                    checked: root.clean-on-game;
+                    toggled(v) => { root.clean-on-game = v; root.settings-changed(); }
+                }
+                Setting {
+                    title: "Nettoyer quand la RAM se remplit";
+                    description: "Se déclenche à partir du seuil choisi, au plus une fois toutes les cinq minutes.";
+                    checked: root.clean-on-threshold;
+                    toggled(v) => { root.clean-on-threshold = v; root.settings-changed(); }
+                }
+                if root.clean-on-threshold: HorizontalLayout {
+                    padding-top: 12px;
+                    padding-bottom: 12px;
+                    spacing: 10px;
+                    alignment: start;
+                    Text { text: "Seuil"; color: Theme.ink; vertical-alignment: center; }
+                    Button { text: "−"; enabled: root.threshold > 50; clicked => { root.threshold -= 5; root.settings-changed(); } }
+                    Text { text: root.threshold + " %"; width: 52px; font-size: 16px; font-weight: 600; color: Theme.ink; horizontal-alignment: center; vertical-alignment: center; }
+                    Button { text: "+"; enabled: root.threshold < 95; clicked => { root.threshold += 5; root.settings-changed(); } }
+                }
+                Setting {
+                    title: "Vider aussi le cache de Windows";
+                    description: "Rarement utile : Windows rend ce cache tout seul dès qu'une application en a besoin, et les programmes se rouvrent moins vite après. Demande les droits administrateur.";
+                    checked: root.purge-cache;
+                    toggled(v) => { root.purge-cache = v; root.settings-changed(); }
+                }
+                if root.purge-cache && !root.elevated: HorizontalLayout {
+                    padding-top: 12px;
+                    padding-bottom: 12px;
+                    spacing: 14px;
+                    Text { text: "Rustoff tourne sans ces droits : le cache ne sera pas vidé."; color: Theme.ink; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
+                    Button { text: "Relancer en administrateur"; clicked => { root.elevate(); } }
+                }
+                Setting {
+                    title: "Lancer Rustoff avec Windows";
+                    description: "Démarre réduit près de l'horloge, sans droits administrateur.";
+                    checked: root.autostart;
+                    toggled(v) => { root.autostart-changed(v); }
+                }
+                Setting {
+                    title: "Rester près de l'horloge à la fermeture";
+                    description: "Sinon, fermer la fenêtre quitte Rustoff et arrête le nettoyage automatique.";
+                    checked: root.close-to-tray;
+                    toggled(v) => { root.close-to-tray = v; root.settings-changed(); }
+                }
+                HorizontalLayout {
+                    padding-top: 20px;
+                    spacing: 20px;
+                    Text { text: "Rustoff " + root.version + ", logiciel libre sous licence MIT."; font-size: Theme.small; color: Theme.muted; vertical-alignment: center; horizontal-stretch: 1; }
+                    AboutSlint { width: 130px; height: 60px; }
+                }
+            }
+        }
+
+        VerticalLayout {
+            visible: root.page == 0;
+            width: 100%;
+            height: 100%;
+            spacing: 10px;
+
+            HorizontalLayout {
+                spacing: 32px;
+                vertical-stretch: 0;
+                ram-view := Plate { gauge: root.ram; picture: root.ram-plate; horizontal-stretch: 1; min-width: 0px; preferred-width: 0px; }
+                Plate { gauge: root.vram; picture: root.vram-plate; horizontal-stretch: 1; min-width: 0px; preferred-width: 0px; }
+            }
+
+            VerticalLayout {
+                vertical-stretch: 1;
+                HorizontalLayout {
+                    height: 30px;
+                    spacing: 12px;
+                    padding-right: 16px;
+                    Text { text: "Application"; font-size: Theme.small; color: Theme.muted; horizontal-stretch: 1; vertical-alignment: center; }
+                    Text { text: "RAM"; width: 80px; font-size: Theme.small; color: Theme.muted; horizontal-alignment: right; vertical-alignment: center; }
+                    Text { text: "VRAM"; width: 80px; font-size: Theme.small; color: Theme.muted; horizontal-alignment: right; vertical-alignment: center; }
+                    Text { text: "Au nettoyage"; width: 220px; font-size: Theme.small; color: Theme.muted; horizontal-alignment: center; vertical-alignment: center; }
+                }
+                Rectangle { height: 1px; background: Theme.line; }
+                list-touch := TouchArea {
+                    ListView {
+                        width: 100%;
+                        height: 100%;
+                        for app in root.apps: Row {
+                            app: app;
+                            rule-changed(r) => { root.set-rule(app.key, r); }
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                height: 52px;
+                spacing: 20px;
+                Text {
+                    text: root.message;
+                    font-size: 15px;
+                    color: Theme.ink;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    wrap: word-wrap;
+                    overflow: elide;
+                }
+                Button {
+                    text: root.busy ? "Nettoyage…" : "Nettoyer maintenant";
+                    strong: true;
+                    font-size: 17px;
+                    min-width: 220px;
+                    enabled: !root.busy;
+                    clicked => { root.clean(); }
+                }
+            }
+        }
+        }
+    }
+}

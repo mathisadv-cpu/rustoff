@@ -1,0 +1,32 @@
+// Toute l'identité visuelle de Rustoff tient ici : couleurs, police, tailles.
+// Le code Rust lit aussi ces couleurs pour dessiner les tôles.
+//
+// Une règle : la couleur rouille ne sert qu'à ce qui est à décaper.
+// Quand la fenêtre n'en montre plus, la mémoire est propre.
+
+import { Palette } from "std-widgets.slint";
+
+export global Theme {
+    in-out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+
+    out property <color> background: dark ? #14191b : #e3e8e8;
+    out property <color> surface: dark ? #1d2427 : #f2f5f4;
+    out property <color> hover: dark ? #263033 : #d6dddd;
+    out property <color> line: dark ? #313c40 : #c3cccd;
+    out property <color> ink: dark ? #e7ecec : #182024;
+    out property <color> muted: dark ? #9aa8ac : #526167;
+    out property <color> rust: dark ? #ee7440 : #ad3c10;
+    out property <color> on-ink: dark ? #14191b : #f2f5f4;
+
+    // Tôles : mémoire utilisée, à décaper, cache, libre.
+    out property <color> plate-used: dark ? #55666d : #35434a;
+    out property <color> plate-rust: #bc4a18;
+    out property <color> plate-cache: dark ? #35424a : #94a3a7;
+    out property <color> plate-free: dark ? #222b2e : #cdd6d6;
+
+    // Bahnschrift reprend le lettrage DIN des plaques machine. Livrée avec Windows.
+    out property <string> font: "Bahnschrift";
+    out property <length> text: 14px;
+    out property <length> small: 12.5px;
+    out property <length> radius: 4px;
+}
