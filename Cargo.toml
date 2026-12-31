@@ -1,6 +1,6 @@
 [package]
 name = "rustoff"
-version = "1.1.0"
+version = "1.1.1"
 edition = "2024"
 description = "Décape la RAM et la VRAM que les applications oubliées gardent pour elles."
 license = "MIT"

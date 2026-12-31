@@ -60,6 +60,10 @@ pub fn supported() -> bool {
 
 /// Cherche une version plus récente, la télécharge et la vérifie.
 pub fn fetch() -> Result<Option<Ready>> {
+    let dir = folder().ok_or("dossier introuvable")?;
+    let installer = dir.join(INSTALLER);
+    // Reste de la mise à jour précédente : il tournait encore quand Rustoff a redémarré.
+    let _ = fs::remove_file(&installer);
     let release: Release = serde_json::from_slice(&win::https_get(LATEST.0, LATEST.1, 4 << 20)?)?;
     if !newer(&release.tag_name, CURRENT) {
         return Ok(None);
@@ -75,9 +79,7 @@ pub fn fetch() -> Result<Option<Ready>> {
         return Err("le fichier téléchargé est abîmé".into());
     }
     let version = release.tag_name.trim_start_matches('v').to_owned();
-    let dir = folder().ok_or("dossier introuvable")?;
     fs::create_dir_all(&dir)?;
-    let installer = dir.join(INSTALLER);
     fs::File::create(&installer)?.write_all(&data)?;
     let tried = fs::read_to_string(dir.join("tentative")).is_ok_and(|v| v == version);
     Ok(Some(Ready { version, installer, tried }))
@@ -104,13 +106,12 @@ pub fn install(ready: &Ready, after: After) -> Result<()> {
     Ok(())
 }
 
-/// Au démarrage : vrai si la mise à jour vient de réussir. Efface alors ses fichiers.
+/// Au démarrage : vrai si la mise à jour vient de réussir.
 pub fn just_updated() -> bool {
     let Some(dir) = folder() else { return false };
     let done = fs::read_to_string(dir.join("tentative")).is_ok_and(|v| v == CURRENT);
     if done {
         let _ = fs::remove_file(dir.join("tentative"));
-        let _ = fs::remove_file(dir.join(INSTALLER));
     }
     done
 }
