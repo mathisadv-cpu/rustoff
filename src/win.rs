@@ -5,7 +5,8 @@ use windows::{
     Win32::{
         Foundation::*,
         Graphics::{Dwm::*, Dxgi::*, Gdi::*},
-        Security::*,
+        Networking::WinHttp::*,
+        Security::{Cryptography::*, *},
         Storage::FileSystem::*,
         System::{
             Performance::*, ProcessStatus::*, Registry::*, RemoteDesktop::*, SystemInformation::*, Threading::*,
@@ -475,6 +476,71 @@ pub fn set_autostart(on: bool) -> bool {
         let bytes = (cmd.len() * 2) as u32;
         RegSetKeyValueW(HKEY_CURRENT_USER, RUN_KEY, w!("Rustoff"), REG_SZ.0, Some(cmd.as_ptr().cast()), bytes).is_ok()
     }
+}
+
+// ------------------------------------------------------------------- Internet
+
+struct Http(*mut c_void);
+impl Drop for Http {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = WinHttpCloseHandle(self.0);
+        }
+    }
+}
+
+/// Télécharge en HTTPS. Le certificat est vérifié par Windows, et une redirection
+/// vers une adresse non chiffrée est refusée (comportement par défaut de WinHTTP).
+pub fn https_get(host: &str, path: &str, max: usize) -> Result<Vec<u8>> {
+    let check = |h: *mut c_void| if h.is_null() { Err(Error::from_thread()) } else { Ok(Http(h)) };
+    let (host, path) = (wide(host), wide(path));
+    unsafe {
+        let session = check(WinHttpOpen(w!("Rustoff"), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, None, None, 0))?;
+        WinHttpSetTimeouts(session.0, 10_000, 10_000, 15_000, 30_000)?;
+        let connection = check(WinHttpConnect(session.0, PCWSTR(host.as_ptr()), 443, 0))?;
+        let request = check(WinHttpOpenRequest(
+            connection.0,
+            w!("GET"),
+            PCWSTR(path.as_ptr()),
+            None,
+            None,
+            std::ptr::null(),
+            WINHTTP_FLAG_SECURE,
+        ))?;
+        WinHttpSendRequest(request.0, None, None, 0, 0, 0)?;
+        WinHttpReceiveResponse(request.0, std::ptr::null_mut())?;
+        let (mut status, mut size) = (0u32, 4u32);
+        WinHttpQueryHeaders(
+            request.0,
+            WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+            None,
+            Some((&raw mut status).cast()),
+            &mut size,
+            std::ptr::null_mut(),
+        )?;
+        if status != 200 {
+            return Err(Error::new(E_FAIL, format!("réponse HTTP {status}")));
+        }
+        let mut out = Vec::new();
+        let mut chunk = vec![0u8; 64 << 10];
+        loop {
+            let mut read = 0;
+            WinHttpReadData(request.0, chunk.as_mut_ptr().cast(), chunk.len() as u32, &mut read)?;
+            if read == 0 {
+                return Ok(out);
+            }
+            out.extend_from_slice(&chunk[..read as usize]);
+            if out.len() > max {
+                return Err(Error::new(E_FAIL, "réponse trop grosse"));
+            }
+        }
+    }
+}
+
+pub fn sha256(data: &[u8]) -> String {
+    let mut out = [0u8; 32];
+    let ok = unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, data, &mut out) }.is_ok();
+    if ok { out.iter().map(|b| format!("{b:02x}")).collect() } else { String::new() }
 }
 
 // ---------------------------------------------------------- Instance unique

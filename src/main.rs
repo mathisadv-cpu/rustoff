@@ -5,6 +5,7 @@ mod config;
 mod demo;
 mod engine;
 mod plate;
+mod update;
 mod win;
 
 use config::{Config, Rule};
@@ -155,6 +156,10 @@ enum Job {
 struct Shared {
     config: Mutex<Config>,
     visible: AtomicBool,
+    gaming: AtomicBool,
+    /// Tenu pendant un nettoyage : on n'installe rien au milieu.
+    cleaning: Mutex<()>,
+    update: Mutex<Option<update::Ready>>,
 }
 
 /// Observe la mémoire et nettoie, hors du thread de l'interface.
@@ -180,6 +185,7 @@ fn worker(shared: Arc<Shared>, jobs: std::sync::mpsc::Receiver<Job>, ui: slint::
         let config = shared.config.lock().unwrap().clone();
         let snapshot = watcher.snapshot(&config);
 
+        shared.gaming.store(snapshot.game.is_some(), Ordering::Relaxed);
         // Un même jeu ne déclenche qu'un nettoyage, même après un Alt+Tab.
         let mut auto = false;
         if let Some(game) = &snapshot.game
@@ -201,6 +207,7 @@ fn worker(shared: Arc<Shared>, jobs: std::sync::mpsc::Receiver<Job>, ui: slint::
 
         if auto {
             last_auto = Some(Instant::now());
+            let _guard = shared.cleaning.lock().unwrap();
             run_clean(&mut watcher, &config, Trigger::Auto, &ui);
             continue;
         }
@@ -208,12 +215,62 @@ fn worker(shared: Arc<Shared>, jobs: std::sync::mpsc::Receiver<Job>, ui: slint::
         match jobs.recv_timeout(pause) {
             Ok(Job::Clean) => {
                 let config = shared.config.lock().unwrap().clone();
+                let _guard = shared.cleaning.lock().unwrap();
                 run_clean(&mut watcher, &config, Trigger::Manual, &ui);
             }
             Ok(Job::Refresh) | Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
         }
     }
+}
+
+/// Cherche une nouvelle version chaque jour, et l'installe quand personne ne regarde.
+fn updater(shared: Arc<Shared>, ui: slint::Weak<MainWindow>) {
+    const DAY: Duration = Duration::from_secs(24 * 3600);
+    const RETRY: Duration = Duration::from_secs(3600);
+    let mut wait = Duration::from_secs(15);
+    let mut last = Instant::now();
+    loop {
+        thread::sleep(Duration::from_secs(5));
+        if !shared.config.lock().unwrap().auto_update {
+            continue;
+        }
+        if last.elapsed() >= wait && !shared.gaming.load(Ordering::Relaxed) {
+            last = Instant::now();
+            wait = DAY;
+            match update::fetch() {
+                Ok(Some(ready)) => {
+                    let version = ready.version.clone();
+                    *shared.update.lock().unwrap() = Some(ready);
+                    post(&ui, move |app, _| app.set_update_version(version.into()));
+                }
+                Ok(None) => {}
+                // Pas de réseau, ou GitHub indisponible : on réessaie plus tard, sans déranger.
+                Err(_) => wait = RETRY,
+            }
+        }
+        if !shared.visible.load(Ordering::Relaxed)
+            && !shared.gaming.load(Ordering::Relaxed)
+            && shared.update.lock().unwrap().as_ref().is_some_and(|u| !u.tried)
+            && install_update(&shared, update::After::Tray)
+        {
+            let _ = slint::quit_event_loop();
+            return;
+        }
+    }
+}
+
+/// Vrai si l'installateur est lancé : il faut alors quitter.
+fn install_update(shared: &Shared, after: update::After) -> bool {
+    let _guard = shared.cleaning.lock().unwrap();
+    let mut slot = shared.update.lock().unwrap();
+    let Some(ready) = slot.as_mut() else { return false };
+    if update::install(ready, after).is_ok() {
+        *slot = None;
+        return true;
+    }
+    ready.tried = true;
+    false
 }
 
 fn run_clean(watcher: &mut Watcher, config: &Config, trigger: Trigger, ui: &slint::Weak<MainWindow>) {
@@ -377,7 +434,12 @@ fn run(instance: win::Owned, start_hidden: bool) -> Result<(), Box<dyn std::erro
     app.set_threshold(config.threshold_percent as i32);
     app.set_purge_cache(config.purge_cache);
     app.set_close_to_tray(config.close_to_tray);
-    app.set_message("Choisissez quoi faire de chaque application, puis nettoyez.".into());
+    app.set_auto_update(config.auto_update);
+    app.set_message(if update::just_updated() {
+        format!("Rustoff a été mis à jour : version {}.", update::CURRENT).into()
+    } else {
+        "Choisissez quoi faire de chaque application, puis nettoyez.".into()
+    });
 
     #[cfg(debug_assertions)]
     if let Ok(theme) = std::env::var("RUSTOFF_DEMO") {
@@ -395,7 +457,16 @@ fn run(instance: win::Owned, start_hidden: bool) -> Result<(), Box<dyn std::erro
     });
     STATE.set(Some(state.clone()));
 
-    let shared = Arc::new(Shared { config: Mutex::new(config), visible: AtomicBool::new(!start_hidden) });
+    let shared = Arc::new(Shared { config: Mutex::new(config), visible: AtomicBool::new(!start_hidden),
+        gaming: AtomicBool::new(false),
+        cleaning: Mutex::new(()),
+        update: Mutex::new(None),
+    });
+    if update::supported() {
+        app.set_update_supported(true);
+        let (shared, ui) = (shared.clone(), app.as_weak());
+        thread::spawn(move || updater(shared, ui));
+    }
     let (jobs, inbox) = channel();
     thread::spawn({
         let (shared, ui) = (shared.clone(), app.as_weak());
@@ -458,6 +529,11 @@ fn run(instance: win::Owned, start_hidden: bool) -> Result<(), Box<dyn std::erro
         show();
     }
     slint::run_event_loop_until_quit()?;
+    // On quitte : c'est le bon moment pour installer une version déjà prête.
+    let ready = shared.update.lock().unwrap().as_ref().is_some_and(|u| !u.tried);
+    if ready && shared.config.lock().unwrap().auto_update {
+        install_update(&shared, update::After::Quit);
+    }
     Ok(())
 }
 
@@ -491,6 +567,7 @@ fn connect(app: &MainWindow, shared: &Arc<Shared>, jobs: &Sender<Job>) {
                 c.threshold_percent = app.get_threshold() as u32;
                 c.purge_cache = app.get_purge_cache();
                 c.close_to_tray = app.get_close_to_tray();
+                c.auto_update = app.get_auto_update();
             }
             save(&shared, &ui);
         }
@@ -505,8 +582,21 @@ fn connect(app: &MainWindow, shared: &Arc<Shared>, jobs: &Sender<Job>) {
             }
         }
     });
-    app.on_elevate(|| {
+    app.on_install_update({
+        let (shared, ui) = (shared.clone(), app.as_weak());
+        move || {
+            if install_update(&shared, update::After::Show) {
+                let _ = slint::quit_event_loop();
+            } else if let Some(app) = ui.upgrade() {
+                app.set_message("La mise à jour n'a pas pu démarrer.".into());
+            }
+        }
+    });
+    let shared = shared.clone();
+    app.on_elevate(move || {
         if win::relaunch_elevated() {
+            // La copie administrateur prend le relais : ne rien remplacer sous elle.
+            *shared.update.lock().unwrap() = None;
             let _ = slint::quit_event_loop();
         }
     });

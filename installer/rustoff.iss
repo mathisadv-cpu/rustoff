@@ -52,6 +52,24 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\rustoff.exe"; Description: "{cm:LaunchProgram,Rustoff}"; Flags: nowait postinstall skipifsilent
+; Après une mise à jour automatique, Rustoff revient comme il était.
+Filename: "{app}\rustoff.exe"; Parameters: "{code:RelaunchArgs}"; Flags: nowait; Check: Relaunch
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/f /im rustoff.exe"; Flags: runhidden; RunOnceId: "StopRustoff"
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{localappdata}\Rustoff\update"
+
+[Code]
+function Relaunch: Boolean;
+begin
+  Result := ExpandConstant('{param:relaunch|}') <> '';
+end;
+
+function RelaunchArgs(Param: String): String;
+begin
+  Result := '--relaunch';
+  if ExpandConstant('{param:relaunch|}') = 'tray' then
+    Result := Result + ' --tray';
+end;

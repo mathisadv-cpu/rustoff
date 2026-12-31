@@ -43,6 +43,7 @@ pub struct Config {
     pub threshold_percent: u32,
     pub purge_cache: bool,
     pub close_to_tray: bool,
+    pub auto_update: bool,
 }
 
 impl Default for Config {
@@ -54,6 +55,7 @@ impl Default for Config {
             threshold_percent: 85,
             purge_cache: false,
             close_to_tray: true,
+            auto_update: true,
         }
     }
 }
@@ -114,6 +116,6 @@ mod tests {
         let c: Config = serde_json::from_str(r#"{"rules":{"x":"close"}}"#).unwrap();
         assert_eq!(c.rule("x"), Rule::Close);
         assert_eq!(c.threshold_percent, 85);
-        assert!(c.clean_on_game);
+        assert!(c.clean_on_game && c.auto_update);
     }
 }

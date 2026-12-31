@@ -25,7 +25,7 @@ Rustoff peut aussi nettoyer tout seul quand un jeu passe en plein écran, ou qua
 - Fermer une application que vous n'avez pas réglée sur **Fermer**.
 - Toucher à l'application au premier plan ou aux composants de Windows.
 - Forcer une fenêtre qui demande d'enregistrer : elle reste ouverte et Rustoff vous le dit.
-- Se connecter à Internet.
+- Envoyer des données sur vous. Il ne contacte que GitHub, pour chercher ses mises à jour.
 
 ## Ce qu'il faut savoir
 
@@ -38,6 +38,12 @@ Rustoff peut aussi nettoyer tout seul quand un jeu passe en plein écran, ou qua
 
 Windows 10 (1809) ou 11, 64 bits. L'installateur n'est pas signé : SmartScreen peut afficher un avertissement. Choisissez alors *Informations complémentaires*, puis *Exécuter quand même*.
 
+## Mises à jour
+
+Chaque jour, Rustoff cherche une nouvelle version sur GitHub. Il vérifie le fichier téléchargé, puis l'installe quand sa fenêtre est fermée et qu'aucun jeu n'est en plein écran. Cela se désactive dans les réglages.
+
+La version 1.0.0 ne sait pas encore le faire : installez la suivante à la main. Une copie installée pour tous les utilisateurs, ou lancée en administrateur, ne se met pas à jour seule.
+
 ## Ligne de commande
 
 ```
@@ -48,12 +54,11 @@ rustoff --clean --report rapport.json
 ## Compiler
 
 ```
-cargo build --release
 cargo test
-ISCC installer\rustoff.iss
+powershell -ExecutionPolicy Bypass -File installer\build.ps1
 ```
 
-La dernière commande demande [Inno Setup 6](https://jrsoftware.org/isinfo.php) et crée l'installateur dans `dist`.
+La seconde commande demande [Inno Setup 6](https://jrsoftware.org/isinfo.php) et crée l'installateur dans `dist`.
 
 | Fichier | Rôle |
 | --- | --- |
@@ -61,6 +66,7 @@ La dernière commande demande [Inno Setup 6](https://jrsoftware.org/isinfo.php) 
 | `ui/app.slint` | Écrans |
 | `src/plate.rs` | Dessin des tôles |
 | `src/engine.rs` | Repérage et nettoyage |
+| `src/update.rs` | Mises à jour |
 | `src/win.rs` | Appels à Windows |
 
 Pour travailler l'apparence avec des données d'exemple : `$env:RUSTOFF_DEMO="light"; cargo run` (ou `dark`).
